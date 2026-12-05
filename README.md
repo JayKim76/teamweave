@@ -18,3 +18,13 @@ npm run dev
 
 `http://localhost:3000`에서 실행됩니다.
 `.env.example`을 참고해 `OPENAI_API_KEY` / `GEMINI_API_KEY` 및 Supabase 키를 설정할 수 있으며, 미설정 시에도 내장 데모 엔진으로 모든 기능을 체험할 수 있습니다.
+
+## Supabase 연동 (Phase 1: 상태 영속화)
+
+미설정 시 데이터는 로컬 JSON 파일(`.teamweave-data.json`, Vercel에서는 `/tmp`)에 저장되어 재배포하면 사라집니다. Supabase를 연결하면 전체 워크스페이스 상태가 `workspace_state` 테이블(JSONB)에 저장되어 유지됩니다.
+
+1. Supabase 프로젝트 생성 후 SQL Editor에서 `supabase/schema.sql` 전체를 한 번 실행
+2. 환경변수 설정: `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (서버 전용 권장)
+3. 재배포하면 첫 접속 시 시드 데이터가 자동 등록됩니다
+
+아직 남은 단계 (Phase 2): 정규화 테이블(projects/tasks/...) 행 단위 전환, Supabase Auth 로그인, RLS 기반 워크스페이스 권한 강제. 스키마와 RLS 정책은 `schema.sql`에 준비되어 있습니다.

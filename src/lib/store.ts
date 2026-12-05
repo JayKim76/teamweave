@@ -9,6 +9,11 @@ import type {
   WikiPage,
   WorkspaceState,
 } from "@/types/teamweave";
+import {
+  isSupabaseConfigured,
+  loadStateFromSupabase,
+  saveStateToSupabase,
+} from "./supabase-rest";
 
 const DATA_FILE = process.env.VERCEL
   ? path.join(os.tmpdir(), ".teamweave-data.json")
@@ -246,6 +251,14 @@ const SEED_STATE: WorkspaceState = {
 };
 
 export async function readWorkspace(): Promise<WorkspaceState> {
+  if (isSupabaseConfigured()) {
+    // Throws on HTTP/network errors: never fall through to seed data
+    // after a transient Supabase failure.
+    const remote = await loadStateFromSupabase();
+    if (remote) return remote;
+    await saveStateToSupabase(SEED_STATE);
+    return SEED_STATE;
+  }
   try {
     const raw = await fs.readFile(DATA_FILE, "utf-8");
     return JSON.parse(raw) as WorkspaceState;
@@ -256,6 +269,10 @@ export async function readWorkspace(): Promise<WorkspaceState> {
 }
 
 export async function writeWorkspace(state: WorkspaceState): Promise<void> {
+  if (isSupabaseConfigured()) {
+    await saveStateToSupabase(state);
+    return;
+  }
   await fs.writeFile(DATA_FILE, JSON.stringify(state, null, 2), "utf-8");
 }
 
