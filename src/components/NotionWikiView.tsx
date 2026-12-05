@@ -8,6 +8,7 @@ import {
   Code2,
   ExternalLink,
   FilePlus2,
+  FolderPlus,
   Globe,
   Heading2,
   Info,
@@ -113,6 +114,12 @@ export function NotionWikiView({ wikiPages, onReload }: NotionWikiViewProps) {
   const [editBlocks, setEditBlocks] = useState<WikiBlock[]>([]);
   const [slashBlockId, setSlashBlockId] = useState<string | null>(null);
   const [showAddMenu, setShowAddMenu] = useState(false);
+  const [createForm, setCreateForm] = useState<{
+    parentId: string | null;
+    kind: "page" | "project";
+    title: string;
+  } | null>(null);
+  const [templateAsSub, setTemplateAsSub] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
 
@@ -143,30 +150,65 @@ export function NotionWikiView({ wikiPages, onReload }: NotionWikiViewProps) {
     setExpandedIds((prev) => ({ ...prev, [id]: !(prev[id] ?? true) }));
   };
 
-  const handleCreatePage = async (parentId: string | null = null) => {
+  const openCreateForm = (
+    parentId: string | null,
+    kind: "page" | "project" = "page"
+  ) => {
+    setCreateForm({ parentId, kind, title: "" });
+  };
+
+  const submitCreateForm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!createForm) return;
+    const isProject = createForm.kind === "project";
+    const title =
+      createForm.title.trim() ||
+      (isProject
+        ? "새 프로젝트"
+        : createForm.parentId
+          ? "새 하위 페이지"
+          : "제목 없는 페이지");
     const res = await fetch("/api/wiki", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        parentId,
-        icon: parentId ? "📝" : "📄",
-        title: parentId ? "새 하위 페이지" : "제목 없는 페이지",
-        category: "문서",
+        parentId: createForm.parentId,
+        icon: isProject ? "🗂️" : createForm.parentId ? "📝" : "📄",
+        title,
+        category: isProject ? "프로젝트" : "문서",
         blocks: [
           {
             id: "b-" + Date.now().toString(36),
             type: "paragraph",
-            text: "여기에 내용을 입력하거나 '/'를 눌러 블록을 추가하세요.",
+            text: isProject
+              ? "이 프로젝트의 목표와 범위를 적고, 아래에 하위 페이지를 추가해 보세요."
+              : "여기에 내용을 입력하거나 '/'를 눌러 블록을 추가하세요.",
           },
         ],
       }),
     });
     const data = await res.json();
-    if (parentId) {
-      setExpandedIds((prev) => ({ ...prev, [parentId]: true }));
+    if (createForm.parentId) {
+      setExpandedIds((prev) => ({ ...prev, [createForm.parentId!]: true }));
     }
+    setCreateForm(null);
     await onReload();
     if (data.page?.id) setSelectedId(data.page.id);
+  };
+
+  const handleDeletePage = async () => {
+    if (!selectedPage) return;
+    if (
+      !window.confirm(
+        `'${selectedPage.title}' 페이지를 삭제할까요? 하위 페이지도 함께 삭제됩니다.`
+      )
+    )
+      return;
+    await fetch(`/api/wiki?id=${encodeURIComponent(selectedPage.id)}`, {
+      method: "DELETE",
+    });
+    setSelectedId("");
+    await onReload();
   };
 
   const handleCreateFromTemplate = async (tpl: (typeof TEMPLATES)[number]) => {
@@ -174,11 +216,13 @@ export function NotionWikiView({ wikiPages, onReload }: NotionWikiViewProps) {
       ...b,
       id: "bt-" + Date.now().toString(36) + "-" + i,
     }));
+    const parentId =
+      templateAsSub && selectedPage ? selectedPage.id : null;
     const res = await fetch("/api/wiki", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        parentId: null,
+        parentId,
         icon: tpl.icon,
         title: tpl.title,
         category: tpl.category,
@@ -186,6 +230,9 @@ export function NotionWikiView({ wikiPages, onReload }: NotionWikiViewProps) {
       }),
     });
     const data = await res.json();
+    if (parentId) {
+      setExpandedIds((prev) => ({ ...prev, [parentId]: true }));
+    }
     await onReload();
     if (data.page?.id) setSelectedId(data.page.id);
   };
@@ -331,15 +378,20 @@ export function NotionWikiView({ wikiPages, onReload }: NotionWikiViewProps) {
               )}
               <span className="shrink-0">{node.icon || "📄"}</span>
               <span className="truncate">{node.title}</span>
+              {node.category === "프로젝트" && (
+                <span className="shrink-0 rounded-full bg-indigo-100 px-1.5 py-px text-[9px] font-bold text-indigo-700">
+                  프로젝트
+                </span>
+              )}
             </div>
             <button
               type="button"
               title="하위 페이지 추가"
               onClick={(e) => {
                 e.stopPropagation();
-                handleCreatePage(node.id);
+                openCreateForm(node.id);
               }}
-              className="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-indigo-600 p-0.5"
+              className="shrink-0 text-slate-300 hover:text-indigo-600 p-0.5"
             >
               <Plus className="h-3.5 w-3.5" />
             </button>
@@ -355,21 +407,84 @@ export function NotionWikiView({ wikiPages, onReload }: NotionWikiViewProps) {
       {/* Left: Hierarchical Tree + One-Click Templates */}
       <div className="lg:col-span-3 space-y-4">
         <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="space-y-2">
             <span className="text-xs font-bold text-slate-700">위키 페이지 트리</span>
-            <button
-              type="button"
-              onClick={() => handleCreatePage(null)}
-              className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-200"
-            >
-              <FilePlus2 className="h-3 w-3" />새 페이지
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => openCreateForm(null, "project")}
+                className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-indigo-600 px-2 py-1.5 text-[11px] font-semibold text-white hover:bg-indigo-700"
+              >
+                <FolderPlus className="h-3 w-3" />새 프로젝트
+              </button>
+              <button
+                type="button"
+                onClick={() => openCreateForm(null)}
+                className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-slate-100 px-2 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-200"
+              >
+                <FilePlus2 className="h-3 w-3" />새 페이지
+              </button>
+            </div>
           </div>
+          {createForm && (
+            <form
+              onSubmit={submitCreateForm}
+              className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-2.5 space-y-2"
+            >
+              <div className="text-[11px] font-bold text-indigo-900">
+                {createForm.kind === "project"
+                  ? "새 프로젝트 만들기"
+                  : createForm.parentId
+                    ? "하위 페이지 만들기"
+                    : "새 페이지 만들기"}
+              </div>
+              <input
+                autoFocus
+                type="text"
+                value={createForm.title}
+                onChange={(e) =>
+                  setCreateForm({ ...createForm, title: e.target.value })
+                }
+                placeholder={
+                  createForm.kind === "project"
+                    ? "프로젝트 이름 (예: 2027 리브랜딩)"
+                    : "페이지 제목"
+                }
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+              />
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="submit"
+                  className="flex-1 rounded-lg bg-indigo-600 py-1.5 text-[11px] font-semibold text-white hover:bg-indigo-700"
+                >
+                  추가
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCreateForm(null)}
+                  className="flex-1 rounded-lg bg-white border border-slate-200 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+                >
+                  취소
+                </button>
+              </div>
+            </form>
+          )}
           <div className="space-y-0.5">{renderTree(null, 0)}</div>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2.5">
-          <div className="text-xs font-bold text-slate-700">원클릭 템플릿</div>
+          <div className="flex items-center justify-between">
+            <div className="text-xs font-bold text-slate-700">원클릭 템플릿</div>
+            <label className="flex items-center gap-1 text-[11px] text-slate-500 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={templateAsSub}
+                onChange={(e) => setTemplateAsSub(e.target.checked)}
+                className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600"
+              />
+              현재 페이지 아래에 추가
+            </label>
+          </div>
           <div className="space-y-1.5">
             {TEMPLATES.map((tpl) => (
               <button
@@ -406,6 +521,22 @@ export function NotionWikiView({ wikiPages, onReload }: NotionWikiViewProps) {
                 />
               </div>
               <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => openCreateForm(selectedPage.id)}
+                  className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  하위 페이지
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDeletePage}
+                  className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  삭제
+                </button>
                 <button
                   type="button"
                   onClick={handleTogglePublish}

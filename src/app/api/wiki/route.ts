@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { addWikiPage, updateWikiPage } from "@/lib/store";
+import { addWikiPage, removeWikiPage, updateWikiPage } from "@/lib/store";
 
 export async function POST(req: Request) {
   const body = await req.json();
@@ -38,4 +38,23 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: "문서를 찾을 수 없습니다." }, { status: 404 });
   }
   return NextResponse.json({ page });
+}
+
+export async function DELETE(req: Request) {
+  const { searchParams } = new URL(req.url);
+  const id = searchParams.get("id");
+  if (!id) {
+    return NextResponse.json(
+      { error: "id가 필요합니다." },
+      { status: 400 }
+    );
+  }
+  const ok = await removeWikiPage(id);
+  if (!ok) {
+    return NextResponse.json(
+      { error: "문서를 찾을 수 없습니다." },
+      { status: 404 }
+    );
+  }
+  return NextResponse.json({ ok: true });
 }

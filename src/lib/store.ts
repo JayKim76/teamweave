@@ -23,6 +23,7 @@ import {
   tablesConvertMessageToTask,
   tablesGetMessage,
   tablesGetPublishedWikiBySlug,
+  tablesRemoveWikiPage,
   tablesReadWorkspace,
   tablesUpdateTaskStatus,
   tablesUpdateWikiPage,
@@ -506,6 +507,28 @@ export async function updateWikiPage(input: {
   }
   await writeWorkspace(state);
   return page;
+}
+
+export async function removeWikiPage(id: string): Promise<boolean> {
+  if (isTablesMode()) {
+    return tablesRemoveWikiPage(id);
+  }
+  const state = await readWorkspace();
+  if (!state.wikiPages.some((w) => w.id === id)) return false;
+  const toDelete = new Set<string>([id]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const w of state.wikiPages) {
+      if (w.parentId && toDelete.has(w.parentId) && !toDelete.has(w.id)) {
+        toDelete.add(w.id);
+        grew = true;
+      }
+    }
+  }
+  state.wikiPages = state.wikiPages.filter((w) => !toDelete.has(w.id));
+  await writeWorkspace(state);
+  return true;
 }
 
 export async function getPublishedWikiBySlug(

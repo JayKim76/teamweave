@@ -418,3 +418,11 @@ export async function tablesGetPublishedWikiBySlug(
   );
   return rows.length ? rowToWiki(rows[0]) : null;
 }
+
+export async function tablesRemoveWikiPage(id: string): Promise<boolean> {
+  const rows = await select<Row>(`wiki_pages?id=eq.${id}&select=id`);
+  if (!rows.length) return false;
+  // Child pages are removed by the parent_id FK (on delete cascade).
+  await remove(`wiki_pages?id=eq.${id}`);
+  return true;
+}
