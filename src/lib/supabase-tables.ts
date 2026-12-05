@@ -256,7 +256,7 @@ export async function tablesReadWorkspace(
       select<Row>(
         `objectives?workspace_id=eq.${WS_ID}&select=*&order=created_at.asc`
       ),
-      select<Row>(`key_results?select=*&order=created_at.asc`),
+      select<Row>(`key_results?select=*`),
     ]);
 
   const projectIds = new Set(projects.map((p) => s(p.id)));
