@@ -591,7 +591,7 @@ export function NotionWikiView({
       <div className="lg:col-span-6">
         {selectedPage ? (
           <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-5 shadow-xs">
-            <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-4">
+            <div className="border-b border-slate-100 pb-4 space-y-3">
               <div className="flex items-center gap-2 flex-1 min-w-0">
                 <input
                   type="text"
@@ -603,15 +603,15 @@ export function NotionWikiView({
                   type="text"
                   value={editTitle}
                   onChange={(e) => setEditTitle(e.target.value)}
-                  className="flex-1 text-lg font-extrabold text-slate-900 focus:outline-none"
+                  className="flex-1 min-w-0 text-lg font-extrabold text-slate-900 focus:outline-none"
                 />
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2">
                 <select
                   value={selectedPage.projectId ?? ""}
                   onChange={(e) => handleChangePageProject(e.target.value)}
                   title="소속 프로젝트"
-                  className="rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-600"
+                  className="max-w-[180px] rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-600"
                 >
                   {projects.map((p) => (
                     <option key={p.id} value={p.id}>
