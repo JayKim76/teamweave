@@ -444,6 +444,7 @@ function blocksToPlainText(blocks: WikiBlock[]): string {
 
 export async function addWikiPage(input: {
   parentId?: string | null;
+  projectId?: string | null;
   icon?: string;
   title: string;
   category: string;
@@ -465,6 +466,7 @@ export async function addWikiPage(input: {
   const page: WikiPage = {
     id: "w-" + Date.now().toString(36),
     parentId: input.parentId ?? null,
+    projectId: input.projectId ?? null,
     icon: input.icon || "📄",
     title: input.title,
     category: input.category || "일반",
@@ -482,6 +484,7 @@ export async function addWikiPage(input: {
 
 export async function updateWikiPage(input: {
   id: string;
+  projectId?: string | null;
   title?: string;
   icon?: string;
   category?: string;
@@ -491,6 +494,7 @@ export async function updateWikiPage(input: {
   const state = await readWorkspace();
   const page = state.wikiPages.find((w) => w.id === input.id);
   if (!page) return null;
+  if (input.projectId !== undefined) page.projectId = input.projectId;
   if (input.title !== undefined) page.title = input.title;
   if (input.icon !== undefined) page.icon = input.icon;
   if (input.category !== undefined) page.category = input.category;

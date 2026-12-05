@@ -22,11 +22,18 @@ import {
   Type,
 } from "lucide-react";
 import Link from "next/link";
-import type { WikiBlock, WikiBlockType, WikiPage } from "@/types/teamweave";
+import type {
+  Project,
+  WikiBlock,
+  WikiBlockType,
+  WikiPage,
+} from "@/types/teamweave";
 
 interface NotionWikiViewProps {
   wikiPages: WikiPage[];
   onReload: () => Promise<void>;
+  projects: Project[];
+  activeProjectId: string;
 }
 
 const TEMPLATES: {
@@ -98,15 +105,43 @@ const SLASH_OPTIONS: {
   { type: "divider", label: "구분선", desc: "수평선으로 영역 분리", icon: Minus },
 ];
 
-export function NotionWikiView({ wikiPages, onReload }: NotionWikiViewProps) {
+export function NotionWikiView({
+  wikiPages,
+  onReload,
+  projects,
+  activeProjectId,
+}: NotionWikiViewProps) {
+  const activeProject = projects.find((p) => p.id === activeProjectId);
+
+  // Pages are scoped by their root page's project: a page is visible when
+  // its root belongs to the active project or is a common document.
+  const visiblePages = useMemo(() => {
+    const byId = new Map(wikiPages.map((w) => [w.id, w]));
+    const rootOf = (w: WikiPage): WikiPage => {
+      let cur = w;
+      const seen = new Set<string>();
+      while (cur.parentId && byId.has(cur.parentId) && !seen.has(cur.id)) {
+        seen.add(cur.id);
+        cur = byId.get(cur.parentId)!;
+      }
+      return cur;
+    };
+    return wikiPages.filter((w) => {
+      const pid = rootOf(w).projectId ?? null;
+      return pid === null || pid === activeProjectId;
+    });
+  }, [wikiPages, activeProjectId]);
   const [selectedId, setSelectedId] = useState<string>(wikiPages[0]?.id || "");
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [openToggles, setOpenToggles] = useState<Record<string, boolean>>({});
 
   // Editable state for selected page
   const selectedPage = useMemo(
-    () => wikiPages.find((w) => w.id === selectedId) || wikiPages[0],
-    [wikiPages, selectedId]
+    () =>
+      wikiPages.find((w) => w.id === selectedId) ||
+      visiblePages[0] ||
+      wikiPages[0],
+    [wikiPages, visiblePages, selectedId]
   );
 
   const [editTitle, setEditTitle] = useState("");
@@ -118,6 +153,7 @@ export function NotionWikiView({ wikiPages, onReload }: NotionWikiViewProps) {
     parentId: string | null;
     kind: "page" | "project";
     title: string;
+    projectId: string;
   } | null>(null);
   const [templateAsSub, setTemplateAsSub] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -154,7 +190,15 @@ export function NotionWikiView({ wikiPages, onReload }: NotionWikiViewProps) {
     parentId: string | null,
     kind: "page" | "project" = "page"
   ) => {
-    setCreateForm({ parentId, kind, title: "" });
+    const parent = parentId
+      ? wikiPages.find((w) => w.id === parentId)
+      : undefined;
+    setCreateForm({
+      parentId,
+      kind,
+      title: "",
+      projectId: parent ? (parent.projectId ?? "") : activeProjectId,
+    });
   };
 
   const submitCreateForm = async (e: React.FormEvent) => {
@@ -173,6 +217,7 @@ export function NotionWikiView({ wikiPages, onReload }: NotionWikiViewProps) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         parentId: createForm.parentId,
+        projectId: createForm.projectId || null,
         icon: isProject ? "🗂️" : createForm.parentId ? "📝" : "📄",
         title,
         category: isProject ? "프로젝트" : "문서",
@@ -194,6 +239,19 @@ export function NotionWikiView({ wikiPages, onReload }: NotionWikiViewProps) {
     setCreateForm(null);
     await onReload();
     if (data.page?.id) setSelectedId(data.page.id);
+  };
+
+  const handleChangePageProject = async (value: string) => {
+    if (!selectedPage) return;
+    await fetch("/api/wiki", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: selectedPage.id,
+        projectId: value || null,
+      }),
+    });
+    await onReload();
   };
 
   const handleDeletePage = async () => {
@@ -218,11 +276,16 @@ export function NotionWikiView({ wikiPages, onReload }: NotionWikiViewProps) {
     }));
     const parentId =
       templateAsSub && selectedPage ? selectedPage.id : null;
+    const tplProjectId =
+      parentId && selectedPage
+        ? (selectedPage.projectId ?? null)
+        : activeProjectId;
     const res = await fetch("/api/wiki", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         parentId,
+        projectId: tplProjectId,
         icon: tpl.icon,
         title: tpl.title,
         category: tpl.category,
@@ -341,9 +404,9 @@ export function NotionWikiView({ wikiPages, onReload }: NotionWikiViewProps) {
   };
 
   const renderTree = (parentId: string | null = null, depth = 0) => {
-    const children = wikiPages.filter((w) => (w.parentId ?? null) === parentId);
+    const children = visiblePages.filter((w) => (w.parentId ?? null) === parentId);
     return children.map((node) => {
-      const hasChildren = wikiPages.some((w) => (w.parentId ?? null) === node.id);
+      const hasChildren = visiblePages.some((w) => (w.parentId ?? null) === node.id);
       const isExpanded = expandedIds[node.id] ?? true;
       const isSelected = selectedPage?.id === node.id;
       return (
@@ -452,6 +515,20 @@ export function NotionWikiView({ wikiPages, onReload }: NotionWikiViewProps) {
                 }
                 className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
               />
+              <select
+                value={createForm.projectId}
+                onChange={(e) =>
+                  setCreateForm({ ...createForm, projectId: e.target.value })
+                }
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+              >
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} 프로젝트 문서
+                  </option>
+                ))}
+                <option value="">공통 문서 (모든 프로젝트)</option>
+              </select>
               <div className="flex items-center gap-1.5">
                 <button
                   type="submit"
@@ -469,7 +546,19 @@ export function NotionWikiView({ wikiPages, onReload }: NotionWikiViewProps) {
               </div>
             </form>
           )}
-          <div className="space-y-0.5">{renderTree(null, 0)}</div>
+          <p className="text-[11px] text-slate-400">
+            {activeProject
+              ? `'${activeProject.name}' 문서와 공통 문서가 표시됩니다`
+              : "공통 문서가 표시됩니다"}
+          </p>
+          {visiblePages.length === 0 ? (
+            <p className="px-1 py-2 text-[11px] leading-relaxed text-slate-400">
+              이 프로젝트에 연결된 문서가 아직 없습니다. 새 페이지나 새
+              프로젝트를 만들어 보세요.
+            </p>
+          ) : (
+            <div className="space-y-0.5">{renderTree(null, 0)}</div>
+          )}
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2.5">
@@ -521,6 +610,19 @@ export function NotionWikiView({ wikiPages, onReload }: NotionWikiViewProps) {
                 />
               </div>
               <div className="flex items-center gap-2 shrink-0">
+                <select
+                  value={selectedPage.projectId ?? ""}
+                  onChange={(e) => handleChangePageProject(e.target.value)}
+                  title="소속 프로젝트"
+                  className="rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-600"
+                >
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                  <option value="">공통 문서</option>
+                </select>
                 <button
                   type="button"
                   onClick={() => openCreateForm(selectedPage.id)}

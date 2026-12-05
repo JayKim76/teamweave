@@ -765,7 +765,12 @@ export default function WorkspaceAppPage() {
 
         {/* TAB 3: NOTION-STYLE WIKI + AI Q&A */}
         {activeTab === "wiki" && (
-          <NotionWikiView wikiPages={state.wikiPages} onReload={loadWorkspace} />
+          <NotionWikiView
+            wikiPages={state.wikiPages}
+            onReload={loadWorkspace}
+            projects={state.projects}
+            activeProjectId={activeProjectId}
+          />
         )}
 
         {/* TAB 4: OKR & WEEKLY REPORT */}

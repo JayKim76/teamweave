@@ -11,6 +11,7 @@ export async function POST(req: Request) {
   }
   const page = await addWikiPage({
     parentId: body.parentId ?? null,
+    projectId: body.projectId ? String(body.projectId) : null,
     icon: body.icon ? String(body.icon) : "📄",
     title: String(body.title),
     category: String(body.category || "일반"),
@@ -27,6 +28,12 @@ export async function PATCH(req: Request) {
   }
   const page = await updateWikiPage({
     id: String(body.id),
+    projectId:
+      body.projectId !== undefined
+        ? body.projectId
+          ? String(body.projectId)
+          : null
+        : undefined,
     title: body.title !== undefined ? String(body.title) : undefined,
     icon: body.icon !== undefined ? String(body.icon) : undefined,
     category: body.category !== undefined ? String(body.category) : undefined,

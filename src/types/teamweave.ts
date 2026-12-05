@@ -87,6 +87,8 @@ export interface WikiBlock {
 export interface WikiPage {
   id: string;
   parentId?: string | null;
+  /** Owning workspace project. null/undefined = common document. */
+  projectId?: string | null;
   icon?: string;
   title: string;
   category: string;

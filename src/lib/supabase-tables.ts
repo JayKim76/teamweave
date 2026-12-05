@@ -110,6 +110,7 @@ function rowToWiki(r: Row): WikiPage {
   return {
     id: s(r.id),
     parentId: (r.parent_id as string) ?? null,
+    projectId: typeof r.project_id === "string" ? r.project_id : null,
     icon: s(r.icon, "📄"),
     title: s(r.title),
     category: s(r.category, "일반"),
@@ -215,6 +216,7 @@ async function migrateStateIntoTables(state: WorkspaceState): Promise<void> {
         id: w.id,
         workspace_id: WS_ID,
         parent_id: w.parentId ?? null,
+        ...(w.projectId ? { project_id: w.projectId } : {}),
         icon: w.icon || "📄",
         title: w.title,
         category: w.category,
@@ -379,7 +381,7 @@ export async function tablesGetMessage(
 }
 
 export async function tablesAddWikiPage(page: WikiPage): Promise<WikiPage> {
-  await insert("wiki_pages", {
+  const row: Record<string, unknown> = {
     id: page.id,
     workspace_id: WS_ID,
     parent_id: page.parentId ?? null,
@@ -391,14 +393,26 @@ export async function tablesAddWikiPage(page: WikiPage): Promise<WikiPage> {
     is_published: Boolean(page.isPublished),
     public_slug: page.publicSlug || null,
     updated_at: page.updatedAt,
-  });
+  };
+  if (page.projectId) row.project_id = page.projectId;
+  try {
+    await insert("wiki_pages", row);
+  } catch (e) {
+    // phase3.sql not run yet: retry without project_id so writes keep working.
+    if (row.project_id && String(e).includes("project_id")) {
+      delete row.project_id;
+      await insert("wiki_pages", row);
+    } else {
+      throw e;
+    }
+  }
   return page;
 }
 
 export async function tablesUpdateWikiPage(
   page: WikiPage
 ): Promise<WikiPage> {
-  await patch(`wiki_pages?id=eq.${page.id}`, {
+  const body: Record<string, unknown> = {
     title: page.title,
     icon: page.icon || "📄",
     category: page.category,
@@ -407,7 +421,18 @@ export async function tablesUpdateWikiPage(
     is_published: Boolean(page.isPublished),
     public_slug: page.publicSlug || null,
     updated_at: page.updatedAt,
-  });
+    project_id: page.projectId ?? null,
+  };
+  try {
+    await patch(`wiki_pages?id=eq.${page.id}`, body);
+  } catch (e) {
+    if (String(e).includes("project_id")) {
+      delete body.project_id;
+      await patch(`wiki_pages?id=eq.${page.id}`, body);
+    } else {
+      throw e;
+    }
+  }
   return page;
 }
 
