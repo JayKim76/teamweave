@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   BookOpen,
+  Calendar,
   Columns3,
   FolderKanban,
   List,
@@ -12,6 +13,7 @@ import {
   Plus,
   Send,
   Sparkles,
+  Table2,
   Target,
 } from "lucide-react";
 import {
@@ -29,7 +31,9 @@ export default function WorkspaceAppPage() {
   const [state, setState] = useState<WorkspaceState | null>(null);
   const [activeProjectId, setActiveProjectId] = useState<string>("proj-1");
   const [activeTab, setActiveTab] = useState<ActiveTab>("tasks");
-  const [taskViewMode, setTaskViewMode] = useState<"feed" | "kanban">("feed");
+  const [taskViewMode, setTaskViewMode] = useState<
+    "feed" | "kanban" | "table" | "calendar"
+  >("feed");
 
   // New task form
   const [newTaskTitle, setNewTaskTitle] = useState("");
@@ -261,30 +265,29 @@ export default function WorkspaceAppPage() {
           </div>
           {activeTab === "tasks" && (
             <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 text-xs">
-              <button
-                type="button"
-                onClick={() => setTaskViewMode("feed")}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium ${
-                  taskViewMode === "feed"
-                    ? "bg-indigo-600 text-white"
-                    : "text-slate-600"
-                }`}
-              >
-                <List className="h-3.5 w-3.5" />
-                피드
-              </button>
-              <button
-                type="button"
-                onClick={() => setTaskViewMode("kanban")}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium ${
-                  taskViewMode === "kanban"
-                    ? "bg-indigo-600 text-white"
-                    : "text-slate-600"
-                }`}
-              >
-                <Columns3 className="h-3.5 w-3.5" />
-                칸반
-              </button>
+              {[
+                { id: "feed" as const, label: "피드", icon: List },
+                { id: "kanban" as const, label: "칸반", icon: Columns3 },
+                { id: "table" as const, label: "표", icon: Table2 },
+                { id: "calendar" as const, label: "캘린더", icon: Calendar },
+              ].map((v) => {
+                const VIcon = v.icon;
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => setTaskViewMode(v.id)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium ${
+                      taskViewMode === v.id
+                        ? "bg-indigo-600 text-white"
+                        : "text-slate-600 hover:bg-slate-50"
+                    }`}
+                  >
+                    <VIcon className="h-3.5 w-3.5" />
+                    {v.label}
+                  </button>
+                );
+              })}
             </div>
           )}
         </header>
@@ -415,7 +418,7 @@ export default function WorkspaceAppPage() {
                   </div>
                 ))}
               </div>
-            ) : (
+            ) : taskViewMode === "kanban" ? (
               <div className="grid gap-4 md:grid-cols-5">
                 {STATUS_ORDER.map((st) => {
                   const colTasks = projectTasks.filter((t) => t.status === st);
@@ -451,6 +454,109 @@ export default function WorkspaceAppPage() {
                     </div>
                   );
                 })}
+              </div>
+            ) : taskViewMode === "table" ? (
+              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+                <table className="w-full text-xs">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                    <tr>
+                      <th className="px-4 py-3 text-left font-semibold">상태</th>
+                      <th className="px-4 py-3 text-left font-semibold">업무명</th>
+                      <th className="px-4 py-3 text-left font-semibold">담당자</th>
+                      <th className="px-4 py-3 text-left font-semibold">마감일</th>
+                      <th className="px-4 py-3 text-center font-semibold">댓글</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {projectTasks.map((t) => (
+                      <tr key={t.id} className="hover:bg-slate-50/70">
+                        <td className="px-4 py-3">
+                          <select
+                            value={t.status}
+                            onChange={(e) =>
+                              handleStatusChange(t.id, e.target.value as TaskStatus)
+                            }
+                            className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
+                              TASK_STATUS_META[t.status].badgeCls
+                            }`}
+                          >
+                            {STATUS_ORDER.map((st) => (
+                              <option key={st} value={st}>
+                                {TASK_STATUS_META[st].label}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="px-4 py-3 font-semibold text-slate-900">
+                          {t.title}
+                        </td>
+                        <td className="px-4 py-3 text-slate-600">{t.assignee}</td>
+                        <td className="px-4 py-3 text-slate-600">{t.dueDate}</td>
+                        <td className="px-4 py-3 text-center text-slate-500">
+                          {t.comments.length}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-bold text-sm text-slate-900">
+                    2026년 12월 업무 마감 캘린더
+                  </h3>
+                  <span className="text-xs text-slate-500">
+                    마감일 기준으로 자동 배치됩니다
+                  </span>
+                </div>
+                <div className="grid grid-cols-7 gap-2 text-center text-[11px] font-bold text-slate-500">
+                  {["일", "월", "화", "수", "목", "금", "토"].map((d) => (
+                    <div key={d} className="py-1">
+                      {d}
+                    </div>
+                  ))}
+                </div>
+                <div className="grid grid-cols-7 gap-2">
+                  {/* Dec 2026 starts on Tuesday (2 empty cells: Sun, Mon) */}
+                  {[null, null, ...Array.from({ length: 31 }, (_, i) => i + 1)].map(
+                    (day, idx) => {
+                      if (!day) {
+                        return (
+                          <div
+                            key={`empty-${idx}`}
+                            className="min-h-24 rounded-xl bg-slate-50/60"
+                          />
+                        );
+                      }
+                      const dateStr = `2026-12-${String(day).padStart(2, "0")}`;
+                      const dayTasks = projectTasks.filter(
+                        (t) => t.dueDate === dateStr
+                      );
+                      return (
+                        <div
+                          key={dateStr}
+                          className="min-h-24 rounded-xl border border-slate-200 bg-white p-2 space-y-1"
+                        >
+                          <div className="text-[11px] font-bold text-slate-500">
+                            {day}
+                          </div>
+                          {dayTasks.map((t) => (
+                            <div
+                              key={t.id}
+                              className={`truncate rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${
+                                TASK_STATUS_META[t.status].badgeCls
+                              }`}
+                              title={`${t.title} (${t.assignee})`}
+                            >
+                              {t.title}
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    }
+                  )}
+                </div>
               </div>
             )}
           </div>

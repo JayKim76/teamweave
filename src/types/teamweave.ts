@@ -92,6 +92,8 @@ export interface WikiPage {
   category: string;
   content: string;
   blocks?: WikiBlock[];
+  isPublished?: boolean;
+  publicSlug?: string;
   updatedAt: string;
 }
 

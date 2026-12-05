@@ -142,6 +142,8 @@ const SEED_STATE: WorkspaceState = {
       icon: "📘",
       title: "2026년 연차 및 유연근무 규정",
       category: "사내 규정",
+      isPublished: true,
+      publicSlug: "teamweave-work-policy",
       content:
         "팀위브 스튜디오는 자율 출퇴근제(코어타임 11:00~16:00)를 운영합니다. 연차는 1시간 단위로 분할 사용 가능하며, 사용 1일 전까지 프로젝트 내 [휴가 신청] 업무 카드를 등록하면 자동 승인됩니다.",
       blocks: [
@@ -404,6 +406,7 @@ export async function updateWikiPage(input: {
   icon?: string;
   category?: string;
   blocks?: WikiBlock[];
+  isPublished?: boolean;
 }): Promise<WikiPage | null> {
   const state = await readWorkspace();
   const page = state.wikiPages.find((w) => w.id === input.id);
@@ -415,7 +418,22 @@ export async function updateWikiPage(input: {
     page.blocks = input.blocks;
     page.content = blocksToPlainText(input.blocks);
   }
+  if (input.isPublished !== undefined) {
+    page.isPublished = input.isPublished;
+    if (input.isPublished && !page.publicSlug) {
+      page.publicSlug = "p-" + page.id + "-" + Date.now().toString(36).slice(-4);
+    }
+  }
   page.updatedAt = new Date().toISOString();
   await writeWorkspace(state);
   return page;
+}
+
+export async function getPublishedWikiBySlug(
+  slug: string
+): Promise<WikiPage | null> {
+  const state = await readWorkspace();
+  return (
+    state.wikiPages.find((w) => w.isPublished && w.publicSlug === slug) ?? null
+  );
 }

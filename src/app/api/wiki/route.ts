@@ -31,6 +31,8 @@ export async function PATCH(req: Request) {
     icon: body.icon !== undefined ? String(body.icon) : undefined,
     category: body.category !== undefined ? String(body.category) : undefined,
     blocks: Array.isArray(body.blocks) ? body.blocks : undefined,
+    isPublished:
+      typeof body.isPublished === "boolean" ? body.isPublished : undefined,
   });
   if (!page) {
     return NextResponse.json({ error: "문서를 찾을 수 없습니다." }, { status: 404 });

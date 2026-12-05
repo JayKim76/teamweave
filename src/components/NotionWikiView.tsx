@@ -6,9 +6,12 @@ import {
   ChevronDown,
   ChevronRight,
   Code2,
+  ExternalLink,
   FilePlus2,
+  Globe,
   Heading2,
   Info,
+  Link2,
   ListCollapse,
   Minus,
   Plus,
@@ -17,6 +20,7 @@ import {
   Trash2,
   Type,
 } from "lucide-react";
+import Link from "next/link";
 import type { WikiBlock, WikiBlockType, WikiPage } from "@/types/teamweave";
 
 interface NotionWikiViewProps {
@@ -208,6 +212,31 @@ export function NotionWikiView({ wikiPages, onReload }: NotionWikiViewProps) {
     }
   };
 
+  const handleTogglePublish = async () => {
+    if (!selectedPage) return;
+    await fetch("/api/wiki", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: selectedPage.id,
+        isPublished: !selectedPage.isPublished,
+      }),
+    });
+    await onReload();
+  };
+
+  const backlinks = useMemo(() => {
+    if (!selectedPage) return [];
+    const titleLower = selectedPage.title.trim().toLowerCase();
+    if (!titleLower) return [];
+    return wikiPages.filter(
+      (w) =>
+        w.id !== selectedPage.id &&
+        (w.content.toLowerCase().includes(titleLower) ||
+          w.content.toLowerCase().includes(`[[${titleLower}]]`))
+    );
+  }, [wikiPages, selectedPage]);
+
   const addBlock = (type: WikiBlockType) => {
     const newBlock: WikiBlock = {
       id: "b-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 4),
@@ -376,15 +405,39 @@ export function NotionWikiView({ wikiPages, onReload }: NotionWikiViewProps) {
                   className="flex-1 text-lg font-extrabold text-slate-900 focus:outline-none"
                 />
               </div>
-              <button
-                type="button"
-                onClick={handleSavePage}
-                disabled={saving}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 shrink-0"
-              >
-                <Save className="h-3.5 w-3.5" />
-                {savedNotice ? "저장됨!" : saving ? "저장 중..." : "저장"}
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleTogglePublish}
+                  className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                    selectedPage.isPublished
+                      ? "border-emerald-300 bg-emerald-50 text-emerald-700"
+                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  <Globe className="h-3.5 w-3.5" />
+                  {selectedPage.isPublished ? "게시됨" : "웹에 게시"}
+                </button>
+                {selectedPage.isPublished && selectedPage.publicSlug && (
+                  <Link
+                    href={`/p/${selectedPage.publicSlug}`}
+                    target="_blank"
+                    className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    보기
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  onClick={handleSavePage}
+                  disabled={saving}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                >
+                  <Save className="h-3.5 w-3.5" />
+                  {savedNotice ? "저장됨!" : saving ? "저장 중..." : "저장"}
+                </button>
+              </div>
             </div>
 
             <div className="space-y-2.5">
@@ -589,6 +642,29 @@ export function NotionWikiView({ wikiPages, onReload }: NotionWikiViewProps) {
                       </button>
                     );
                   })}
+                </div>
+              )}
+            </div>
+
+            {/* Backlinks */}
+            <div className="pt-3 border-t border-slate-100 space-y-2">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-400">
+                <Link2 className="h-3.5 w-3.5" />
+                <span>백링크 (이 문서를 참조하는 페이지 {backlinks.length}개)</span>
+              </div>
+              {backlinks.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {backlinks.map((bl) => (
+                    <button
+                      key={bl.id}
+                      type="button"
+                      onClick={() => setSelectedId(bl.id)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-indigo-300 hover:text-indigo-700"
+                    >
+                      <span>{bl.icon || "📄"}</span>
+                      <span>{bl.title}</span>
+                    </button>
+                  ))}
                 </div>
               )}
             </div>

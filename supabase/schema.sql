@@ -72,6 +72,8 @@ create table if not exists public.wiki_pages (
   category text not null default '일반',
   content text not null default '',
   blocks jsonb not null default '[]'::jsonb,
+  is_published boolean not null default false,
+  public_slug text unique,
   embedding vector(1536),
   updated_at timestamptz not null default now()
 );
