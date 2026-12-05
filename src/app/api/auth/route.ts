@@ -6,7 +6,12 @@ import {
 } from "@/lib/auth";
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
-const ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
+// The anon key is preferred for GoTrue calls; fall back to the service
+// role key so sign-in keeps working when only the service key is set.
+const ANON_KEY =
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  "";
 
 async function gotrue(
   path: string,
@@ -48,8 +53,20 @@ export async function POST(req: NextRequest) {
       data: { display_name: displayName },
     });
     if (!ok) {
+      const errData = data as {
+        msg?: string;
+        message?: string;
+        error_description?: string;
+      };
       return NextResponse.json(
-        { error: String((data as { msg?: string }).msg || "가입에 실패했습니다.") },
+        {
+          error: String(
+            errData.msg ||
+              errData.message ||
+              errData.error_description ||
+              "가입에 실패했습니다."
+          ),
+        },
         { status: 400 }
       );
     }
@@ -76,8 +93,20 @@ export async function POST(req: NextRequest) {
       password,
     });
     if (!ok || !data.access_token) {
+      const errData = data as {
+        msg?: string;
+        message?: string;
+        error_description?: string;
+      };
       return NextResponse.json(
-        { error: "이메일 또는 비밀번호가 올바르지 않습니다." },
+        {
+          error: String(
+            errData.error_description ||
+              errData.msg ||
+              errData.message ||
+              "이메일 또는 비밀번호가 올바르지 않습니다."
+          ),
+        },
         { status: 401 }
       );
     }
