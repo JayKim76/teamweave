@@ -14,6 +14,20 @@ import {
   loadStateFromSupabase,
   saveStateToSupabase,
 } from "./supabase-rest";
+import {
+  isTablesMode,
+  tablesAddMessage,
+  tablesAddTask,
+  tablesAddTaskComment,
+  tablesAddWikiPage,
+  tablesConvertMessageToTask,
+  tablesGetMessage,
+  tablesGetPublishedWikiBySlug,
+  tablesReadWorkspace,
+  tablesUpdateTaskStatus,
+  tablesUpdateWikiPage,
+  tablesWriteWorkspace,
+} from "./supabase-tables";
 
 const DATA_FILE = process.env.VERCEL
   ? path.join(os.tmpdir(), ".teamweave-data.json")
@@ -251,6 +265,9 @@ const SEED_STATE: WorkspaceState = {
 };
 
 export async function readWorkspace(): Promise<WorkspaceState> {
+  if (isTablesMode()) {
+    return tablesReadWorkspace(SEED_STATE);
+  }
   if (isSupabaseConfigured()) {
     // Throws on HTTP/network errors: never fall through to seed data
     // after a transient Supabase failure.
@@ -269,6 +286,10 @@ export async function readWorkspace(): Promise<WorkspaceState> {
 }
 
 export async function writeWorkspace(state: WorkspaceState): Promise<void> {
+  if (isTablesMode()) {
+    await tablesWriteWorkspace(state);
+    return;
+  }
   if (isSupabaseConfigured()) {
     await saveStateToSupabase(state);
     return;
@@ -298,6 +319,9 @@ export async function addTask(input: {
     comments: [],
     createdAt: new Date().toISOString(),
   };
+  if (isTablesMode()) {
+    return tablesAddTask(task);
+  }
   state.tasks.unshift(task);
   await writeWorkspace(state);
   return task;
@@ -307,6 +331,9 @@ export async function updateTaskStatus(
   taskId: string,
   status: TaskStatus
 ): Promise<Task | null> {
+  if (isTablesMode()) {
+    return tablesUpdateTaskStatus(taskId, status);
+  }
   const state = await readWorkspace();
   const task = state.tasks.find((t) => t.id === taskId);
   if (!task) return null;
@@ -320,6 +347,14 @@ export async function addTaskComment(
   author: string,
   content: string
 ): Promise<Task | null> {
+  if (isTablesMode()) {
+    return tablesAddTaskComment(taskId, {
+      id: "c-" + Date.now().toString(36),
+      author,
+      content,
+      createdAt: new Date().toISOString(),
+    });
+  }
   const state = await readWorkspace();
   const task = state.tasks.find((t) => t.id === taskId);
   if (!task) return null;
@@ -346,6 +381,9 @@ export async function addMessage(input: {
     content: input.content,
     createdAt: new Date().toISOString(),
   };
+  if (isTablesMode()) {
+    return tablesAddMessage(msg);
+  }
   state.messages.push(msg);
   await writeWorkspace(state);
   return msg;
@@ -354,6 +392,24 @@ export async function addMessage(input: {
 export async function convertMessageToTask(
   messageId: string
 ): Promise<{ message: ChatMessage; task: Task } | null> {
+  if (isTablesMode()) {
+    const msg = await tablesGetMessage(messageId);
+    if (!msg) return null;
+    const members = (await tablesReadWorkspace(SEED_STATE)).members;
+    const task: Task = {
+      id: "t-" + Date.now().toString(36),
+      projectId: msg.projectId,
+      title: msg.content.slice(0, 60) + (msg.content.length > 60 ? "..." : ""),
+      description: `메신저(${msg.sender})에서 전환된 업무:\n"${msg.content}"`,
+      status: "request",
+      assignee: members[1] || msg.sender,
+      dueDate: "2026-12-12",
+      comments: [],
+      createdAt: new Date().toISOString(),
+    };
+    await tablesConvertMessageToTask(msg, task);
+    return { message: { ...msg, convertedTaskId: task.id }, task };
+  }
   const state = await readWorkspace();
   const msg = state.messages.find((m) => m.id === messageId);
   if (!msg) return null;
@@ -412,6 +468,9 @@ export async function addWikiPage(input: {
     blocks,
     updatedAt: new Date().toISOString(),
   };
+  if (isTablesMode()) {
+    return tablesAddWikiPage(page);
+  }
   state.wikiPages.push(page);
   await writeWorkspace(state);
   return page;
@@ -442,6 +501,9 @@ export async function updateWikiPage(input: {
     }
   }
   page.updatedAt = new Date().toISOString();
+  if (isTablesMode()) {
+    return tablesUpdateWikiPage(page);
+  }
   await writeWorkspace(state);
   return page;
 }
@@ -449,6 +511,9 @@ export async function updateWikiPage(input: {
 export async function getPublishedWikiBySlug(
   slug: string
 ): Promise<WikiPage | null> {
+  if (isTablesMode()) {
+    return tablesGetPublishedWikiBySlug(slug);
+  }
   const state = await readWorkspace();
   return (
     state.wikiPages.find((w) => w.isPublished && w.publicSlug === slug) ?? null

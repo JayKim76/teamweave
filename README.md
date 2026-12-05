@@ -27,4 +27,10 @@ npm run dev
 2. 환경변수 설정: `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (서버 전용 권장)
 3. 재배포하면 첫 접속 시 시드 데이터가 자동 등록됩니다
 
-아직 남은 단계 (Phase 2): 정규화 테이블(projects/tasks/...) 행 단위 전환, Supabase Auth 로그인, RLS 기반 워크스페이스 권한 강제. 스키마와 RLS 정책은 `schema.sql`에 준비되어 있습니다.
+## Phase 2: 행 단위 테이블 + Auth + RLS
+
+1. SQL Editor에서 `supabase/phase2.sql` 실행 (Phase 2 테이블을 앱 id와 맞는 TEXT 기본키로 재생성 + `workspace_access` + RLS 정책)
+2. 환경변수 설정: `TEAMWEAVE_STORAGE=tables` (행 단위 저장; 첫 조회 시 Phase 1 상태가 자동 이관됩니다), `TEAMWEAVE_AUTH=on` (로그인 강제)
+3. 재배포 후 `/login`에서 첫 계정을 가입하면 기본 워크스페이스에 자동 참여됩니다
+
+인증이 켜지면 `/app`과 `/api/*`(공개 위키·로그인 제외)는 세션 쿠키가 있어야 열리고, 워크스페이스 API는 Supabase 토큰 검증 + `workspace_access` 행 확인까지 통과해야 데이터를 돌려줍니다.
