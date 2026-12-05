@@ -1,0 +1,23 @@
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# next.js
+/.next/
+/out/
+/build
+
+# misc
+.DS_Store
+*.pem
+npm-debug.log*
+
+# env & local demo data
+.env
+.env*.local
+.teamweave-data.json
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
