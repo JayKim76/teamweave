@@ -36,6 +36,8 @@ export default function WorkspaceAppPage() {
   const [newProjectName, setNewProjectName] = useState("");
   const [newProjectColor, setNewProjectColor] = useState(PROJECT_COLORS[0]);
   const [activeTab, setActiveTab] = useState<ActiveTab>("tasks");
+  const [confirmDeleteProjectId, setConfirmDeleteProjectId] =
+    useState<string | null>(null);
   const [taskViewMode, setTaskViewMode] = useState<
     "feed" | "kanban" | "table" | "calendar"
   >("feed");
@@ -124,22 +126,17 @@ export default function WorkspaceAppPage() {
 
   const handleDeleteProject = async (projectId: string, projectName: string) => {
     if (!state) return;
-    const taskCount = state.tasks.filter((t) => t.projectId === projectId).length;
-    const msgCount = state.messages.filter((m) => m.projectId === projectId).length;
-    if (
-      !window.confirm(
-        `'${projectName}' 프로젝트를 삭제할까요? 소속 업무 ${taskCount}개와 메시지 ${msgCount}개도 함께 삭제됩니다.`
-      )
-    )
-      return;
+    void projectName;
     const res = await fetch(`/api/projects?id=${encodeURIComponent(projectId)}`, {
       method: "DELETE",
     });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
       window.alert(data.error || "삭제에 실패했습니다.");
+      setConfirmDeleteProjectId(null);
       return;
     }
+    setConfirmDeleteProjectId(null);
     if (activeProjectId === projectId) {
       const next = state.projects.find((p) => p.id !== projectId);
       if (next) setActiveProjectId(next.id);
@@ -349,18 +346,58 @@ export default function WorkspaceAppPage() {
                     <FolderKanban className="h-4 w-4 shrink-0" />
                     <span className="truncate">{proj.name}</span>
                   </button>
-                  <button
-                    type="button"
-                    title="프로젝트 삭제"
-                    onClick={() => handleDeleteProject(proj.id, proj.name)}
-                    className={`shrink-0 rounded-md p-1 ${
-                      proj.id === activeProjectId
-                        ? "text-white/60 hover:text-white"
-                        : "text-slate-300 hover:text-rose-500"
-                    }`}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  {confirmDeleteProjectId === proj.id ? (
+                    <span className="flex shrink-0 items-center gap-1 pr-1">
+                      <span
+                        className={`text-[10px] ${
+                          proj.id === activeProjectId
+                            ? "text-white/80"
+                            : "text-slate-500"
+                        }`}
+                      >
+                        업무{" "}
+                        {
+                          (state?.tasks ?? []).filter(
+                            (t) => t.projectId === proj.id
+                          ).length
+                        }
+                        ·메시지{" "}
+                        {
+                          (state?.messages ?? []).filter(
+                            (m) => m.projectId === proj.id
+                          ).length
+                        }
+                        개도 삭제
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteProject(proj.id, proj.name)}
+                        className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white"
+                      >
+                        삭제 확인
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteProjectId(null)}
+                        className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600"
+                      >
+                        취소
+                      </button>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      title="프로젝트 삭제"
+                      onClick={() => setConfirmDeleteProjectId(proj.id)}
+                      className={`shrink-0 rounded-md p-1 ${
+                        proj.id === activeProjectId
+                          ? "text-white/60 hover:text-white"
+                          : "text-slate-300 hover:text-rose-500"
+                      }`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </div>
               ))}
             </div>

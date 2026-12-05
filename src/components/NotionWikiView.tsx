@@ -156,6 +156,7 @@ export function NotionWikiView({
     projectId: string;
   } | null>(null);
   const [templateAsSub, setTemplateAsSub] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
 
@@ -180,6 +181,7 @@ export function NotionWikiView({
           ]
     );
     setSlashBlockId(null);
+    setConfirmDelete(false);
   }, [selectedPage]);
 
   const toggleExpand = (id: string) => {
@@ -256,16 +258,11 @@ export function NotionWikiView({
 
   const handleDeletePage = async () => {
     if (!selectedPage) return;
-    if (
-      !window.confirm(
-        `'${selectedPage.title}' 페이지를 삭제할까요? 하위 페이지도 함께 삭제됩니다.`
-      )
-    )
-      return;
     await fetch(`/api/wiki?id=${encodeURIComponent(selectedPage.id)}`, {
       method: "DELETE",
     });
     setSelectedId("");
+    setConfirmDelete(false);
     await onReload();
   };
 
@@ -631,14 +628,34 @@ export function NotionWikiView({
                   <Plus className="h-3.5 w-3.5" />
                   하위 페이지
                 </button>
-                <button
-                  type="button"
-                  onClick={handleDeletePage}
-                  className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  삭제
-                </button>
+                {confirmDelete ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleDeletePage}
+                      className="inline-flex items-center gap-1 rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      정말 삭제 (하위 페이지 포함)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(false)}
+                      className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                    >
+                      취소
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(true)}
+                    className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    삭제
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={handleTogglePublish}
