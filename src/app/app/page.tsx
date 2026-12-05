@@ -15,6 +15,7 @@ import {
   Sparkles,
   Table2,
   Target,
+  Trash2,
 } from "lucide-react";
 import {
   TASK_STATUS_META,
@@ -26,10 +27,14 @@ import { NotionWikiView } from "@/components/NotionWikiView";
 
 type ActiveTab = "tasks" | "chat" | "wiki" | "okr";
 const STATUS_ORDER: TaskStatus[] = ["request", "progress", "feedback", "done", "hold"];
+const PROJECT_COLORS = ["#4f46e5", "#059669", "#d97706", "#dc2626", "#7c3aed", "#0891b2"];
 
 export default function WorkspaceAppPage() {
   const [state, setState] = useState<WorkspaceState | null>(null);
   const [activeProjectId, setActiveProjectId] = useState<string>("proj-1");
+  const [showProjectForm, setShowProjectForm] = useState(false);
+  const [newProjectName, setNewProjectName] = useState("");
+  const [newProjectColor, setNewProjectColor] = useState(PROJECT_COLORS[0]);
   const [activeTab, setActiveTab] = useState<ActiveTab>("tasks");
   const [taskViewMode, setTaskViewMode] = useState<
     "feed" | "kanban" | "table" | "calendar"
@@ -96,6 +101,49 @@ export default function WorkspaceAppPage() {
       }),
     });
     setNewTaskTitle("");
+    await loadWorkspace();
+  };
+
+  const handleCreateProject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newProjectName.trim()) return;
+    const res = await fetch("/api/projects", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: newProjectName.trim(),
+        color: newProjectColor,
+      }),
+    });
+    const data = await res.json();
+    setNewProjectName("");
+    setShowProjectForm(false);
+    await loadWorkspace();
+    if (data.project?.id) setActiveProjectId(data.project.id);
+  };
+
+  const handleDeleteProject = async (projectId: string, projectName: string) => {
+    if (!state) return;
+    const taskCount = state.tasks.filter((t) => t.projectId === projectId).length;
+    const msgCount = state.messages.filter((m) => m.projectId === projectId).length;
+    if (
+      !window.confirm(
+        `'${projectName}' 프로젝트를 삭제할까요? 소속 업무 ${taskCount}개와 메시지 ${msgCount}개도 함께 삭제됩니다.`
+      )
+    )
+      return;
+    const res = await fetch(`/api/projects?id=${encodeURIComponent(projectId)}`, {
+      method: "DELETE",
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      window.alert(data.error || "삭제에 실패했습니다.");
+      return;
+    }
+    if (activeProjectId === projectId) {
+      const next = state.projects.find((p) => p.id !== projectId);
+      if (next) setActiveProjectId(next.id);
+    }
     await loadWorkspace();
   };
 
@@ -221,24 +269,99 @@ export default function WorkspaceAppPage() {
           </div>
 
           <div>
-            <div className="px-2 mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              프로젝트
+            <div className="px-2 mb-2 flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                프로젝트
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowProjectForm((v) => !v)}
+                className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+              >
+                <Plus className="h-3 w-3" />
+                추가
+              </button>
             </div>
+            {showProjectForm && (
+              <form
+                onSubmit={handleCreateProject}
+                className="mb-2 space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5"
+              >
+                <input
+                  autoFocus
+                  type="text"
+                  value={newProjectName}
+                  onChange={(e) => setNewProjectName(e.target.value)}
+                  placeholder="프로젝트 이름"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                />
+                <div className="flex items-center gap-1.5">
+                  {PROJECT_COLORS.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setNewProjectColor(c)}
+                      className={`h-5 w-5 rounded-full ${
+                        newProjectColor === c
+                          ? "ring-2 ring-offset-1 ring-slate-500"
+                          : ""
+                      }`}
+                      style={{ backgroundColor: c }}
+                    />
+                  ))}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="submit"
+                    className="flex-1 rounded-lg bg-slate-900 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-800"
+                  >
+                    추가
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowProjectForm(false)}
+                    className="flex-1 rounded-lg border border-slate-200 bg-white py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+                  >
+                    취소
+                  </button>
+                </div>
+              </form>
+            )}
             <div className="space-y-1">
               {state.projects.map((proj) => (
-                <button
+                <div
                   key={proj.id}
-                  type="button"
-                  onClick={() => setActiveProjectId(proj.id)}
-                  className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-left transition ${
+                  className={`flex items-center gap-1 rounded-xl pr-1.5 transition ${
                     proj.id === activeProjectId
-                      ? "bg-slate-900 text-white font-semibold"
+                      ? "bg-slate-900 text-white"
                       : "text-slate-700 hover:bg-slate-100"
                   }`}
                 >
-                  <FolderKanban className="h-4 w-4 shrink-0" />
-                  <span className="truncate">{proj.name}</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveProjectId(proj.id)}
+                    className="flex flex-1 items-center gap-2.5 px-3 py-2 text-sm text-left min-w-0"
+                  >
+                    <span
+                      className="h-2.5 w-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: proj.color }}
+                    />
+                    <FolderKanban className="h-4 w-4 shrink-0" />
+                    <span className="truncate">{proj.name}</span>
+                  </button>
+                  <button
+                    type="button"
+                    title="프로젝트 삭제"
+                    onClick={() => handleDeleteProject(proj.id, proj.name)}
+                    className={`shrink-0 rounded-md p-1 ${
+                      proj.id === activeProjectId
+                        ? "text-white/60 hover:text-white"
+                        : "text-slate-300 hover:text-rose-500"
+                    }`}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               ))}
             </div>
           </div>

@@ -3,6 +3,7 @@ import os from "os";
 import path from "path";
 import type {
   ChatMessage,
+  Project,
   Task,
   TaskStatus,
   WikiBlock,
@@ -17,6 +18,8 @@ import {
 import {
   isTablesMode,
   tablesAddMessage,
+  tablesAddProject,
+  tablesRemoveProject,
   tablesAddTask,
   tablesAddTaskComment,
   tablesAddWikiPage,
@@ -527,6 +530,42 @@ export async function removeWikiPage(id: string): Promise<boolean> {
     }
   }
   state.wikiPages = state.wikiPages.filter((w) => !toDelete.has(w.id));
+  await writeWorkspace(state);
+  return true;
+}
+
+export async function addProject(input: {
+  name: string;
+  description?: string;
+  color?: string;
+}): Promise<Project> {
+  const project: Project = {
+    id:
+      "proj-" +
+      Date.now().toString(36) +
+      Math.random().toString(36).slice(2, 5),
+    name: input.name,
+    description: input.description || "",
+    color: input.color || "#4f46e5",
+  };
+  if (isTablesMode()) {
+    return tablesAddProject(project);
+  }
+  const state = await readWorkspace();
+  state.projects.push(project);
+  await writeWorkspace(state);
+  return project;
+}
+
+export async function removeProject(id: string): Promise<boolean> {
+  if (isTablesMode()) {
+    return tablesRemoveProject(id);
+  }
+  const state = await readWorkspace();
+  if (!state.projects.some((p) => p.id === id)) return false;
+  state.projects = state.projects.filter((p) => p.id !== id);
+  state.tasks = state.tasks.filter((t) => t.projectId !== id);
+  state.messages = state.messages.filter((m) => m.projectId !== id);
   await writeWorkspace(state);
   return true;
 }

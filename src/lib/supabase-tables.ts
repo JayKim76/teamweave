@@ -9,6 +9,7 @@
 
 import type {
   ChatMessage,
+  Project,
   Task,
   TaskStatus,
   WikiBlock,
@@ -424,5 +425,25 @@ export async function tablesRemoveWikiPage(id: string): Promise<boolean> {
   if (!rows.length) return false;
   // Child pages are removed by the parent_id FK (on delete cascade).
   await remove(`wiki_pages?id=eq.${id}`);
+  return true;
+}
+
+export async function tablesAddProject(project: Project): Promise<Project> {
+  await insert("projects", {
+    id: project.id,
+    workspace_id: WS_ID,
+    name: project.name,
+    description: project.description,
+    color: project.color,
+  });
+  return project;
+}
+
+export async function tablesRemoveProject(id: string): Promise<boolean> {
+  const rows = await select<Row>(`projects?id=eq.${id}&select=id`);
+  if (!rows.length) return false;
+  await remove(`messages?project_id=eq.${id}`);
+  await remove(`tasks?project_id=eq.${id}`);
+  await remove(`projects?id=eq.${id}`);
   return true;
 }
