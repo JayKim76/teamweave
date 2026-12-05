@@ -1,18 +1,39 @@
 import { NextResponse } from "next/server";
-import { addWikiPage } from "@/lib/store";
+import { addWikiPage, updateWikiPage } from "@/lib/store";
 
 export async function POST(req: Request) {
   const body = await req.json();
-  if (!body?.title || !body?.content) {
+  if (!body?.title) {
     return NextResponse.json(
-      { error: "문서 제목과 내용이 필요합니다." },
+      { error: "문서 제목이 필요합니다." },
       { status: 400 }
     );
   }
   const page = await addWikiPage({
+    parentId: body.parentId ?? null,
+    icon: body.icon ? String(body.icon) : "📄",
     title: String(body.title),
     category: String(body.category || "일반"),
-    content: String(body.content),
+    content: body.content ? String(body.content) : "",
+    blocks: Array.isArray(body.blocks) ? body.blocks : undefined,
   });
   return NextResponse.json({ page }, { status: 201 });
+}
+
+export async function PATCH(req: Request) {
+  const body = await req.json();
+  if (!body?.id) {
+    return NextResponse.json({ error: "id가 필요합니다." }, { status: 400 });
+  }
+  const page = await updateWikiPage({
+    id: String(body.id),
+    title: body.title !== undefined ? String(body.title) : undefined,
+    icon: body.icon !== undefined ? String(body.icon) : undefined,
+    category: body.category !== undefined ? String(body.category) : undefined,
+    blocks: Array.isArray(body.blocks) ? body.blocks : undefined,
+  });
+  if (!page) {
+    return NextResponse.json({ error: "문서를 찾을 수 없습니다." }, { status: 404 });
+  }
+  return NextResponse.json({ page });
 }

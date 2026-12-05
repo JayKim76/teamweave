@@ -66,8 +66,12 @@ create table if not exists public.messages (
 create table if not exists public.wiki_pages (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  parent_id uuid references public.wiki_pages(id) on delete cascade,
+  icon text not null default '📄',
   title text not null,
-  content text not null,
+  category text not null default '일반',
+  content text not null default '',
+  blocks jsonb not null default '[]'::jsonb,
   embedding vector(1536),
   updated_at timestamptz not null default now()
 );

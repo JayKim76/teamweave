@@ -5,6 +5,7 @@ import type {
   ChatMessage,
   Task,
   TaskStatus,
+  WikiBlock,
   WikiPage,
   WorkspaceState,
 } from "@/types/teamweave";
@@ -137,18 +138,87 @@ const SEED_STATE: WorkspaceState = {
   wikiPages: [
     {
       id: "w-1",
+      parentId: null,
+      icon: "📘",
       title: "2026년 연차 및 유연근무 규정",
       category: "사내 규정",
       content:
-        "팀위브 스튜디오는 자율 출퇴근제(코어타임 11:00~16:00)를 운영합니다. 연차는 1시간 단위로 분할 사용 가능하며, 사용 1일 전까지 프로젝트 내 [휴가 신청] 업무 카드를 등록하면 자동 승인됩니다. 재택근무는 주 2회(화/목 권장) 자유롭게 선택할 수 있습니다.",
+        "팀위브 스튜디오는 자율 출퇴근제(코어타임 11:00~16:00)를 운영합니다. 연차는 1시간 단위로 분할 사용 가능하며, 사용 1일 전까지 프로젝트 내 [휴가 신청] 업무 카드를 등록하면 자동 승인됩니다.",
+      blocks: [
+        {
+          id: "b-1",
+          type: "callout",
+          text: "코어타임(11:00~16:00)을 제외한 시간은 자율 출퇴근이 가능합니다.",
+        },
+        {
+          id: "b-2",
+          type: "heading",
+          text: "연차 및 반차 신청 방법",
+        },
+        {
+          id: "b-3",
+          type: "todo",
+          text: "사용 1일 전까지 [휴가 신청] 업무 카드 등록",
+          checked: true,
+        },
+        {
+          id: "b-4",
+          type: "todo",
+          text: "팀 메신저 채널에 부재 일정 공유",
+          checked: false,
+        },
+      ],
       updatedAt: "2026-12-01T10:00:00+09:00",
     },
     {
+      id: "w-1-1",
+      parentId: "w-1",
+      icon: "🏡",
+      title: "재택근무 신청 가이드",
+      category: "사내 규정",
+      content:
+        "재택근무는 주 2회(화/목 권장) 자유롭게 선택할 수 있습니다. 오전 10시 전까지 채널에 '오늘 재택근무합니다'를 남겨주세요.",
+      blocks: [
+        {
+          id: "b-11",
+          type: "paragraph",
+          text: "재택근무는 주 2회(화/목 권장) 자유롭게 선택할 수 있습니다.",
+        },
+        {
+          id: "b-12",
+          type: "toggle",
+          text: "재택근무 시 필수 체크사항",
+          details: "오전 10시 전까지 팀 메신저 채널에 출근 인사 및 당일 목표 공유",
+        },
+      ],
+      updatedAt: "2026-12-02T09:00:00+09:00",
+    },
+    {
       id: "w-2",
+      parentId: null,
+      icon: "🚀",
       title: "신규 SaaS 2.0 배포 및 QA 체크리스트",
       category: "개발/운영",
       content:
-        "프로덕션 배포 전 반드시 (1) TypeScript 타입 체크(tsc --noEmit), (2) Next.js 프로덕션 빌드, (3) 모바일 뷰포트 반응형 확인, (4) Supabase RLS 권한 테스트를 완료해야 합니다. 장애 발생 시 #긴급-알림 채널에 공유 후 롤백을 진행합니다.",
+        "프로덕션 배포 전 반드시 (1) TypeScript 타입 체크(tsc --noEmit), (2) Next.js 프로덕션 빌드, (3) 모바일 뷰포트 반응형 확인, (4) Supabase RLS 권한 테스트를 완료해야 합니다.",
+      blocks: [
+        {
+          id: "b-21",
+          type: "heading",
+          text: "배포 전 필수 검증",
+        },
+        {
+          id: "b-22",
+          type: "code",
+          text: "npx tsc --noEmit && npm run build",
+        },
+        {
+          id: "b-23",
+          type: "todo",
+          text: "모바일 뷰포트 반응형 및 RLS 권한 확인",
+          checked: false,
+        },
+      ],
       updatedAt: "2026-12-04T18:00:00+09:00",
     },
   ],
@@ -286,20 +356,66 @@ export async function convertMessageToTask(
   return { message: msg, task };
 }
 
+function blocksToPlainText(blocks: WikiBlock[]): string {
+  return blocks
+    .map((b) => [b.text, b.details].filter(Boolean).join(" "))
+    .filter(Boolean)
+    .join("\n");
+}
+
 export async function addWikiPage(input: {
+  parentId?: string | null;
+  icon?: string;
   title: string;
   category: string;
-  content: string;
+  content?: string;
+  blocks?: WikiBlock[];
 }): Promise<WikiPage> {
   const state = await readWorkspace();
+  const blocks: WikiBlock[] =
+    input.blocks && input.blocks.length > 0
+      ? input.blocks
+      : [
+          {
+            id: "b-" + Date.now().toString(36),
+            type: "paragraph",
+            text: input.content || "",
+          },
+        ];
+
   const page: WikiPage = {
     id: "w-" + Date.now().toString(36),
+    parentId: input.parentId ?? null,
+    icon: input.icon || "📄",
     title: input.title,
     category: input.category || "일반",
-    content: input.content,
+    content: input.content || blocksToPlainText(blocks),
+    blocks,
     updatedAt: new Date().toISOString(),
   };
-  state.wikiPages.unshift(page);
+  state.wikiPages.push(page);
+  await writeWorkspace(state);
+  return page;
+}
+
+export async function updateWikiPage(input: {
+  id: string;
+  title?: string;
+  icon?: string;
+  category?: string;
+  blocks?: WikiBlock[];
+}): Promise<WikiPage | null> {
+  const state = await readWorkspace();
+  const page = state.wikiPages.find((w) => w.id === input.id);
+  if (!page) return null;
+  if (input.title !== undefined) page.title = input.title;
+  if (input.icon !== undefined) page.icon = input.icon;
+  if (input.category !== undefined) page.category = input.category;
+  if (input.blocks !== undefined) {
+    page.blocks = input.blocks;
+    page.content = blocksToPlainText(input.blocks);
+  }
+  page.updatedAt = new Date().toISOString();
   await writeWorkspace(state);
   return page;
 }

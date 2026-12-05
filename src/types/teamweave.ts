@@ -67,11 +67,31 @@ export interface ChatMessage {
   createdAt: string;
 }
 
+export type WikiBlockType =
+  | "heading"
+  | "paragraph"
+  | "todo"
+  | "toggle"
+  | "callout"
+  | "code"
+  | "divider";
+
+export interface WikiBlock {
+  id: string;
+  type: WikiBlockType;
+  text: string;
+  checked?: boolean;
+  details?: string;
+}
+
 export interface WikiPage {
   id: string;
+  parentId?: string | null;
+  icon?: string;
   title: string;
   category: string;
   content: string;
+  blocks?: WikiBlock[];
   updatedAt: string;
 }
 

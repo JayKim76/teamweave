@@ -20,6 +20,7 @@ import {
   type TaskStatus,
   type WorkspaceState,
 } from "@/types/teamweave";
+import { NotionWikiView } from "@/components/NotionWikiView";
 
 type ActiveTab = "tasks" | "chat" | "wiki" | "okr";
 const STATUS_ORDER: TaskStatus[] = ["request", "progress", "feedback", "done", "hold"];
@@ -42,14 +43,6 @@ export default function WorkspaceAppPage() {
   // Chat
   const [chatInput, setChatInput] = useState("");
   const [chatSender, setChatSender] = useState("김대표");
-
-  // Wiki + AI Q&A
-  const [wikiTitle, setWikiTitle] = useState("");
-  const [wikiCategory, setWikiCategory] = useState("일반");
-  const [wikiContent, setWikiContent] = useState("");
-  const [wikiQuestion, setWikiQuestion] = useState("");
-  const [wikiAnswer, setWikiAnswer] = useState<string | null>(null);
-  const [askingWiki, setAskingWiki] = useState(false);
 
   // OKR Weekly Report
   const [weeklyReport, setWeeklyReport] = useState<string | null>(null);
@@ -154,40 +147,6 @@ export default function WorkspaceAppPage() {
       body: JSON.stringify({ action: "convert", messageId }),
     });
     await loadWorkspace();
-  };
-
-  const handleCreateWiki = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!wikiTitle.trim() || !wikiContent.trim()) return;
-    await fetch("/api/wiki", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        title: wikiTitle.trim(),
-        category: wikiCategory,
-        content: wikiContent.trim(),
-      }),
-    });
-    setWikiTitle("");
-    setWikiContent("");
-    await loadWorkspace();
-  };
-
-  const handleAskWiki = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!wikiQuestion.trim()) return;
-    setAskingWiki(true);
-    try {
-      const res = await fetch("/api/ai", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: "ask_wiki", question: wikiQuestion }),
-      });
-      const data = await res.json();
-      setWikiAnswer(data.answer);
-    } finally {
-      setAskingWiki(false);
-    }
   };
 
   const handleGenerateReport = async () => {
@@ -575,99 +534,9 @@ export default function WorkspaceAppPage() {
           </div>
         )}
 
-        {/* TAB 3: WIKI + AI Q&A */}
+        {/* TAB 3: NOTION-STYLE WIKI + AI Q&A */}
         {activeTab === "wiki" && (
-          <div className="grid gap-6 lg:grid-cols-12">
-            <div className="lg:col-span-7 space-y-4">
-              <form
-                onSubmit={handleCreateWiki}
-                className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3"
-              >
-                <div className="text-sm font-bold">새 위키 문서 작성</div>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={wikiTitle}
-                    onChange={(e) => setWikiTitle(e.target.value)}
-                    placeholder="문서 제목 (예: 법인카드 사용 가이드)"
-                    className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                  />
-                  <input
-                    type="text"
-                    value={wikiCategory}
-                    onChange={(e) => setWikiCategory(e.target.value)}
-                    placeholder="카테고리"
-                    className="w-28 rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <textarea
-                  rows={3}
-                  value={wikiContent}
-                  onChange={(e) => setWikiContent(e.target.value)}
-                  placeholder="팀원들과 공유할 규정, 회의록, 매뉴얼 내용을 입력하세요..."
-                  className="w-full rounded-xl border border-slate-300 p-3 text-sm"
-                />
-                <div className="flex justify-end">
-                  <button
-                    type="submit"
-                    className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white"
-                  >
-                    위키 저장
-                  </button>
-                </div>
-              </form>
-
-              {state.wikiPages.map((w) => (
-                <div
-                  key={w.id}
-                  className="rounded-2xl border border-slate-200 bg-white p-5 space-y-2"
-                >
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-bold text-sm">{w.title}</h3>
-                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
-                      {w.category}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">
-                    {w.content}
-                  </p>
-                </div>
-              ))}
-            </div>
-
-            <div className="lg:col-span-5">
-              <div className="rounded-2xl border border-indigo-200 bg-white p-5 space-y-4">
-                <div className="flex items-center gap-2 font-bold text-sm text-indigo-900">
-                  <Sparkles className="h-4 w-4 text-indigo-600" />
-                  AI 위키 Q&A 어시스턴트
-                </div>
-                <p className="text-xs text-slate-500">
-                  저장된 팀 위키 문서를 기반으로 질문에 즉시 답변합니다.
-                </p>
-                <form onSubmit={handleAskWiki} className="flex gap-2">
-                  <input
-                    type="text"
-                    value={wikiQuestion}
-                    onChange={(e) => setWikiQuestion(e.target.value)}
-                    placeholder="예: 연차나 재택근무 규정이 어떻게 되나요?"
-                    className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                  />
-                  <button
-                    type="submit"
-                    disabled={askingWiki}
-                    className="rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white"
-                  >
-                    {askingWiki ? "검색 중..." : "질문"}
-                  </button>
-                </form>
-                {wikiAnswer && (
-                  <div className="rounded-xl bg-indigo-50/60 border border-indigo-100 p-4 text-xs text-slate-800 whitespace-pre-line leading-relaxed">
-                    {wikiAnswer}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
+          <NotionWikiView wikiPages={state.wikiPages} onReload={loadWorkspace} />
         )}
 
         {/* TAB 4: OKR & WEEKLY REPORT */}
